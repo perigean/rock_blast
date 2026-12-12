@@ -2,7 +2,11 @@ import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import { InputManager } from './input';
 
+const hadController = Boolean(navigator.serviceWorker?.controller);
 registerSW({ immediate: true });
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  if (hadController) window.location.reload();
+});
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -35,6 +39,7 @@ const ship = {
   angle: -Math.PI / 2,
   speed: 360,
   cooldown: 0,
+  moving: false,
 };
 
 function resize() {
@@ -62,6 +67,13 @@ function initStars() {
   }
 }
 
+function turnToward(current: number, target: number, rate: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * Math.min(1, rate);
+}
+
 window.addEventListener('resize', resize);
 resize();
 initStars();
@@ -70,16 +82,30 @@ let lastTime = performance.now();
 
 function update(dt: number) {
   const state = input.poll();
+  ship.moving = false;
 
-  // Move placeholder ship so touch & gamepad controls can be tested right away
-  ship.x += state.moveX * ship.speed * dt;
-  ship.y += state.moveY * ship.speed * dt;
+  if (state.dragTarget.active) {
+    const dx = state.dragTarget.x - ship.x;
+    const dy = state.dragTarget.y - ship.y;
+    const dist = Math.hypot(dx, dy);
+    const follow = 1 - Math.exp(-22 * dt);
+
+    ship.x += dx * follow;
+    ship.y += dy * follow;
+
+    if (dist > 4) {
+      ship.moving = true;
+      ship.angle = turnToward(ship.angle, Math.atan2(dy, dx), 18 * dt);
+    }
+  } else if (Math.hypot(state.moveX, state.moveY) > 0.01) {
+    ship.x += state.moveX * ship.speed * dt;
+    ship.y += state.moveY * ship.speed * dt;
+    ship.moving = true;
+    ship.angle = turnToward(ship.angle, Math.atan2(state.moveY, state.moveX), 18 * dt);
+  }
+
   ship.x = Math.min(Math.max(ship.x, 28), width - 28);
   ship.y = Math.min(Math.max(ship.y, 28), height - 28);
-
-  if (Math.hypot(state.moveX, state.moveY) > 0.15) {
-    ship.angle = Math.atan2(state.moveY, state.moveX);
-  }
 
   ship.cooldown = Math.max(0, ship.cooldown - dt);
   if (state.fire && ship.cooldown <= 0) {
@@ -89,7 +115,7 @@ function update(dt: number) {
       vx: Math.cos(ship.angle) * 720,
       vy: Math.sin(ship.angle) * 720,
     });
-    ship.cooldown = 0.16;
+    ship.cooldown = 0.14;
   }
 
   for (let i = lasers.length - 1; i >= 0; i--) {
@@ -140,6 +166,19 @@ function draw(state: ReturnType<InputManager['poll']>) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
   ctx.rotate(ship.angle + Math.PI / 2);
+
+  // Thruster flame while flying
+  if (ship.moving) {
+    const flameLen = 22 + Math.random() * 10;
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(-7, 13);
+    ctx.lineTo(7, 13);
+    ctx.lineTo(0, flameLen);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.fillStyle = '#67e8f9';
   ctx.strokeStyle = '#e0f2fe';
   ctx.lineWidth = 2;
@@ -153,28 +192,6 @@ function draw(state: ReturnType<InputManager['poll']>) {
   ctx.stroke();
   ctx.restore();
 
-  // Virtual touch joystick indicator
-  if (state.touchStick.active) {
-    const { originX, originY, currentX, currentY } = state.touchStick;
-    const dx = currentX - originX;
-    const dy = currentY - originY;
-    const dist = Math.hypot(dx, dy);
-    const maxR = 56;
-    const knobX = dist > maxR ? originX + (dx / dist) * maxR : currentX;
-    const knobY = dist > maxR ? originY + (dy / dist) * maxR : currentY;
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(originX, originY, maxR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(103, 232, 249, 0.55)';
-    ctx.beginPath();
-    ctx.arc(knobX, knobY, 22, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   // HUD / Starter status banner
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f8fafc';
@@ -183,7 +200,7 @@ function draw(state: ReturnType<InputManager['poll']>) {
 
   ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
   ctx.font = '500 14px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('Drag left side to fly · Tap right side to blast · Gamepad & keyboard ready', width / 2, 80);
+  ctx.fillText('Drag anywhere to fly · Tap to blast · Gamepad & keyboard ready', width / 2, 80);
 
   const padStatus = state.gamepadName
     ? `Gamepad connected: ${state.gamepadName.slice(0, 42)}`
