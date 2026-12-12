@@ -340,24 +340,18 @@ function resize(): void {
 
 function initStars(): void {
   stars.length = 0;
-  for (let i = 0; i < 95; i++) {
+  for (let i = 0; i < 105; i++) {
+    const layer = i % 3; // 0 = far, 1 = mid, 2 = near
     stars.push({
       x: Math.random() * width,
       y: Math.random() * height,
-      r: 1.0 + Math.random() * 2.2,
-      speed: 10 + Math.random() * 28,
-      alpha: 0.3 + Math.random() * 0.55,
+      r: layer === 2 ? 1.8 + Math.random() * 1.4 : layer === 1 ? 1.3 + Math.random() * 1.0 : 0.9 + Math.random() * 0.7,
+      speed: layer === 2 ? 75 + Math.random() * 45 : layer === 1 ? 40 + Math.random() * 28 : 18 + Math.random() * 16,
+      alpha: layer === 2 ? 0.65 + Math.random() * 0.3 : 0.3 + Math.random() * 0.4,
       warm: i % 3 === 0, // Subtle warm-dot stars inspired by IMG_3143
       twinklePhase: Math.random() * Math.PI * 2,
     });
   }
-}
-
-function turnToward(current: number, target: number, rate: number): number {
-  let diff = target - current;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  return current + diff * Math.min(1, rate);
 }
 
 function triggerShake(duration: number, intensity: number): void {
@@ -368,49 +362,29 @@ function triggerShake(duration: number, intensity: number): void {
 function spawnRock(initialLeftWave = false): void {
   const radius = 26 + Math.random() * 20; // 52..92px visual rocks
   const speedScale = 1 + Math.min(0.65, playElapsed / 140);
-  const baseSpeed = (58 + Math.random() * 62) * speedScale;
+  const baseSpeed = (68 + Math.random() * 68) * speedScale;
   const margin = radius + 24;
 
-  let x = 0;
-  let y = 0;
-  let vx = 0;
-  let vy = 0;
+  const x = initialLeftWave
+    ? -margin * 0.3 + Math.random() * (width * 0.22)
+    : -margin;
 
-  if (initialLeftWave) {
-    // Enter gently from the left side across the opening scene
-    x = -margin * 0.4 + Math.random() * (width * 0.22);
-    y = 90 + Math.random() * Math.max(120, height - 180);
-    const angle = (Math.random() - 0.5) * 0.45;
-    vx = Math.cos(angle) * baseSpeed;
-    vy = Math.sin(angle) * baseSpeed;
-  } else {
-    // Bias slightly toward left edge, while still coming from all sides as she flies around
-    const roll = Math.random();
-    const edge = roll < 0.42 ? 0 : roll < 0.62 ? 1 : roll < 0.82 ? 2 : 3;
-    if (edge === 0) {
-      x = -margin;
-      y = 70 + Math.random() * Math.max(100, height - 140);
-    } else if (edge === 1) {
-      x = Math.random() * width;
-      y = -margin;
-    } else if (edge === 2) {
-      x = Math.random() * width;
-      y = height + margin;
-    } else {
-      x = width + margin;
-      y = 70 + Math.random() * Math.max(100, height - 140);
+  // Pick a Y inside the playfield, avoiding spawning directly in front of the ship if she's near the left edge
+  let y = 76 + Math.random() * Math.max(100, height - 152);
+  if (ship.x < width * 0.32) {
+    for (let tries = 0; tries < 6; tries++) {
+      if (Math.abs(y - ship.y) >= 120) break;
+      y = 76 + Math.random() * Math.max(100, height - 152);
     }
-
-    // Aim loosely toward a random point inside the middle 65% of the screen
-    const targetX = width * (0.18 + Math.random() * 0.64);
-    const targetY = height * (0.18 + Math.random() * 0.64);
-    const dir = Math.atan2(targetY - y, targetX - x);
-    vx = Math.cos(dir) * baseSpeed;
-    vy = Math.sin(dir) * baseSpeed;
   }
 
-  // Keep a generous safety distance from the ship
-  if (Math.hypot(x - ship.x, y - ship.y) < 170) {
+  // Always drift from left to right with a gentle organic vertical drift
+  const driftAngle = (Math.random() - 0.5) * 0.34;
+  const vx = Math.cos(driftAngle) * baseSpeed;
+  const vy = Math.sin(driftAngle) * baseSpeed;
+
+  // Keep a safety distance if ship is parked right at the left border
+  if (Math.hypot(x - ship.x, y - ship.y) < 150) {
     return;
   }
 
@@ -646,7 +620,9 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
   ship.invincibleTimer = Math.max(0, ship.invincibleTimer - dt);
   ship.muzzleFlash = Math.max(0, ship.muzzleFlash - dt);
 
-  // Move ship (drag-to-move or gamepad/keyboard)
+  let verticalVel = 0;
+
+  // Move ship freely anywhere in the field (drag-to-move or gamepad/keyboard)
   if (state.dragTarget.active) {
     const dx = state.dragTarget.x - ship.x;
     const dy = state.dragTarget.y - ship.y;
@@ -655,32 +631,37 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
 
     ship.x += dx * follow;
     ship.y += dy * follow;
+    verticalVel = (dy * follow) / Math.max(dt, 0.008);
 
     if (dist > 4) {
       ship.moving = true;
-      ship.angle = turnToward(ship.angle, Math.atan2(dy, dx), 18 * dt);
     }
   } else if (Math.hypot(state.moveX, state.moveY) > 0.01) {
     ship.x += state.moveX * ship.speed * dt;
     ship.y += state.moveY * ship.speed * dt;
+    verticalVel = state.moveY * ship.speed;
     ship.moving = true;
-    ship.angle = turnToward(ship.angle, Math.atan2(state.moveY, state.moveX), 18 * dt);
   }
+
+  // Always face left, with a subtle banking tilt when climbing or diving
+  const targetTilt = Math.max(-0.1, Math.min(0.1, -verticalVel / 1800));
+  const targetAngle = Math.PI + targetTilt;
+  ship.angle += (targetAngle - ship.angle) * Math.min(1, 14 * dt);
 
   const shipSize = getShipDrawSize();
   const pad = shipSize * 0.48;
   ship.x = Math.min(Math.max(ship.x, pad), width - pad);
   ship.y = Math.min(Math.max(ship.y, pad), height - pad);
 
-  // Shoot yellow laser bolts
+  // Shoot yellow laser bolts straight to the left
   ship.cooldown = Math.max(0, ship.cooldown - dt);
   if (state.fire && ship.cooldown <= 0) {
     const noseDist = shipSize * 0.54;
     lasers.push({
-      x: ship.x + Math.cos(ship.angle) * noseDist,
-      y: ship.y + Math.sin(ship.angle) * noseDist,
-      vx: Math.cos(ship.angle) * 760,
-      vy: Math.sin(ship.angle) * 760,
+      x: ship.x - noseDist,
+      y: ship.y,
+      vx: -780,
+      vy: 0,
       life: 1.8,
     });
     ship.cooldown = 0.15;
@@ -783,10 +764,10 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
   }
 }
 
-function drawThrusterFlame(shipSize: number, active: boolean): void {
-  if (!active) return;
+function drawThrusterFlame(shipSize: number, flameScale: number): void {
+  if (flameScale <= 0) return;
   const tailY = shipSize * 0.44;
-  const flicker = 0.85 + Math.random() * 0.35;
+  const flicker = (0.85 + Math.random() * 0.35) * flameScale;
   const flameH = shipSize * 0.44 * flicker;
   const flameW = shipSize * 0.3;
 
@@ -820,7 +801,7 @@ function drawShipAt(
   y: number,
   angle: number,
   size: number,
-  flameOn: boolean,
+  flameScale: number,
   invincible = false,
 ): void {
   ctx.save();
@@ -841,7 +822,7 @@ function drawShipAt(
   }
 
   ctx.rotate(angle + Math.PI / 2);
-  drawThrusterFlame(size, flameOn);
+  drawThrusterFlame(size, flameScale);
 
   if (assets) {
     const aspect = assets.ship.width / assets.ship.height;
@@ -943,7 +924,7 @@ function draw(): void {
     // Hovering hand-drawn ship above her Start button (matching IMG_3145 layout)
     const titleShipSize = Math.max(82, Math.min(138, minSide * 0.2));
     const shipY = height * 0.5 - Math.min(165, height * 0.22) + Math.sin(elapsed * 2.4) * 7;
-    drawShipAt(width * 0.5, shipY, -Math.PI / 2, titleShipSize, true, false);
+    drawShipAt(width * 0.5, shipY, -Math.PI / 2, titleShipSize, 1, false);
   } else {
     // Lasers (bright glowing yellow with crisp white core)
     ctx.lineCap = 'round';
@@ -987,14 +968,14 @@ function draw(): void {
       );
     }
 
-    // Ship
+    // Ship (always flying left with rocket flame lit!)
     if (ship.visible) {
       drawShipAt(
         ship.x,
         ship.y,
         ship.angle,
         getShipDrawSize(),
-        ship.moving,
+        ship.moving ? 1.15 : 0.85,
         ship.invincibleTimer > 0,
       );
     }
