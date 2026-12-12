@@ -6,13 +6,13 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'art/*.png'],
       manifest: {
         name: 'Rock Blast',
         short_name: 'Rock Blast',
         description: 'Blast rocks with a spaceship',
-        theme_color: '#0b1026',
-        background_color: '#0b1026',
+        theme_color: '#11053b',
+        background_color: '#11053b',
         display: 'standalone',
         start_url: './',
         scope: './',

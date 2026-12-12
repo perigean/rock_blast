@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -8,7 +8,7 @@
     />
     <title>Rock Blast</title>
     <meta name="description" content="Blast rocks with a spaceship" />
-    <meta name="theme-color" content="#0b1026" />
+    <meta name="theme-color" content="#11053b" />
 
     <!-- iPadOS / iOS Home Screen PWA support -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,6 +20,59 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+
+    <div id="ui-layer">
+      <div class="top-bar">
+        <div id="hud-left" class="hud-group hidden">
+          <div id="hearts" class="hearts" aria-label="Lives"></div>
+        </div>
+        <div class="top-right">
+          <div id="hud-score" class="score-pill hidden">
+            <span id="score-label" class="score-label">スコア</span>
+            <span id="score-value" class="score-value">0</span>
+          </div>
+          <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">
+            <span data-lang="ja">日本語</span>
+            <span class="lang-sep">/</span>
+            <span data-lang="en">EN</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="title-overlay" class="center-overlay">
+        <div class="title-spacer"></div>
+        <button id="start-btn" class="start-btn" type="button">
+          <img id="start-btn-ja" src="./art/start-ja.png" alt="スタート" draggable="false" />
+          <span id="start-btn-en" class="start-btn-en hidden">START</span>
+        </button>
+        <p id="controls-hint" class="controls-hint"></p>
+        <p id="title-best" class="title-best hidden"></p>
+      </div>
+
+      <div id="gameover-overlay" class="center-overlay hidden">
+        <div class="gameover-card">
+          <h2 id="gameover-title" class="gameover-title">ゲームオーバー</h2>
+          <div id="new-best-badge" class="new-best-badge hidden">しんきろく！</div>
+          <div class="gameover-stats">
+            <div class="stat-box">
+              <span id="go-score-label" class="stat-label">スコア</span>
+              <span id="go-score-value" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span id="go-best-label" class="stat-label">ベスト</span>
+              <span id="go-best-value" class="stat-value">0</span>
+            </div>
+          </div>
+          <div class="gameover-actions">
+            <button id="replay-btn" class="primary-btn" type="button">もういちど</button>
+            <button id="title-btn" class="secondary-btn" type="button">タイトルへ</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="gamepad-toast" class="gamepad-toast hidden"></div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

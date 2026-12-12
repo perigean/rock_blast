@@ -7,6 +7,7 @@ export interface InputState {
     y: number;
   };
   fire: boolean;
+  confirmPressed: boolean;
   activeSource: 'none' | 'touch' | 'gamepad' | 'keyboard';
   gamepadName: string | null;
 }
@@ -25,6 +26,7 @@ export class InputManager {
   private queuedTapFire = false;
   private lastSource: InputState['activeSource'] = 'none';
   private gamepadName: string | null = null;
+  private prevConfirmHeld = false;
 
   constructor(private readonly target: HTMLElement) {
     window.addEventListener('keydown', this.onKeyDown);
@@ -36,6 +38,14 @@ export class InputManager {
     target.addEventListener('pointermove', this.onPointerMove);
     target.addEventListener('pointerup', this.onPointerUp);
     target.addEventListener('pointercancel', this.onPointerCancel);
+  }
+
+  public resetTouch(): void {
+    this.dragPointerId = null;
+    this.dragMoved = false;
+    this.hadSecondaryTouch = false;
+    this.firePointers.clear();
+    this.queuedTapFire = false;
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -57,6 +67,7 @@ export class InputManager {
   };
 
   private onPointerDown = (e: PointerEvent) => {
+    if (e.target !== this.target) return;
     e.preventDefault();
     this.target.setPointerCapture?.(e.pointerId);
     this.lastSource = 'touch';
@@ -133,6 +144,7 @@ export class InputManager {
     let moveX = 0;
     let moveY = 0;
     let fire = false;
+    let confirmHeld = false;
 
     // 1. Keyboard
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) moveX -= 1;
@@ -141,6 +153,7 @@ export class InputManager {
     if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) moveY += 1;
     if (this.keys.has('Space') || this.keys.has('KeyZ') || this.keys.has('Enter')) {
       fire = true;
+      confirmHeld = true;
     }
 
     // 2. Touch fire (single-finger tap or multi-touch tap/hold)
@@ -163,6 +176,11 @@ export class InputManager {
           pad.buttons[2]?.pressed ||
           pad.buttons[7]?.pressed,
       );
+      const padStart = Boolean(pad.buttons[0]?.pressed || pad.buttons[9]?.pressed);
+
+      if (padStart) {
+        confirmHeld = true;
+      }
 
       if (gx !== 0 || gy !== 0 || dpadX !== 0 || dpadY !== 0 || padFire) {
         this.lastSource = 'gamepad';
@@ -173,6 +191,9 @@ export class InputManager {
     } else {
       this.gamepadName = null;
     }
+
+    const confirmPressed = confirmHeld && !this.prevConfirmHeld;
+    this.prevConfirmHeld = confirmHeld;
 
     const len = Math.hypot(moveX, moveY);
     if (len > 1) {
@@ -189,6 +210,7 @@ export class InputManager {
         y: this.dragCurrent.y,
       },
       fire,
+      confirmPressed,
       activeSource: this.lastSource,
       gamepadName: this.gamepadName,
     };
