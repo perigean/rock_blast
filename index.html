@@ -31,6 +31,12 @@
             <span id="score-label" class="score-label">スコア</span>
             <span id="score-value" class="score-value">0</span>
           </div>
+          <button id="pause-btn" class="pause-btn hidden" type="button" aria-label="ポーズ">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <rect x="6" y="5" width="4.2" height="14" rx="1.4" fill="currentColor" />
+              <rect x="13.8" y="5" width="4.2" height="14" rx="1.4" fill="currentColor" />
+            </svg>
+          </button>
           <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">
             <span data-lang="ja">日本語</span>
             <span class="lang-sep">/</span>
@@ -47,6 +53,17 @@
         </button>
         <p id="controls-hint" class="controls-hint"></p>
         <p id="title-best" class="title-best hidden"></p>
+      </div>
+
+      <div id="pause-overlay" class="center-overlay pause-backdrop hidden">
+        <div class="gameover-card">
+          <h2 id="pause-title" class="gameover-title">ポーズ</h2>
+          <div class="gameover-actions">
+            <button id="resume-btn" class="primary-btn" type="button">つづける</button>
+            <button id="pause-restart-btn" class="secondary-btn" type="button">はじめから</button>
+            <button id="pause-title-btn" class="secondary-btn" type="button">タイトルへ</button>
+          </div>
+        </div>
       </div>
 
       <div id="gameover-overlay" class="center-overlay hidden">

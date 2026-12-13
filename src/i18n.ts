@@ -6,6 +6,10 @@ export interface Translations {
   controlsHint: string;
   score: string;
   best: string;
+  pause: string;
+  paused: string;
+  resume: string;
+  restart: string;
   gameOver: string;
   playAgain: string;
   toTitle: string;
@@ -20,6 +24,10 @@ const STRINGS: Record<Lang, Translations> = {
     controlsHint: 'ドラッグしていどう ・ タップではっしゃ',
     score: 'スコア',
     best: 'ベスト',
+    pause: 'ポーズ',
+    paused: 'ポーズ',
+    resume: 'つづける',
+    restart: 'はじめから',
     gameOver: 'ゲームオーバー',
     playAgain: 'もういちど',
     toTitle: 'タイトルへ',
@@ -32,6 +40,10 @@ const STRINGS: Record<Lang, Translations> = {
     controlsHint: 'Drag to fly · Tap to blast',
     score: 'SCORE',
     best: 'BEST',
+    pause: 'Pause',
+    paused: 'PAUSED',
+    resume: 'RESUME',
+    restart: 'RESTART',
     gameOver: 'GAME OVER',
     playAgain: 'PLAY AGAIN',
     toTitle: 'TITLE',

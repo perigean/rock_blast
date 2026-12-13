@@ -8,6 +8,7 @@ export interface InputState {
   };
   fire: boolean;
   confirmPressed: boolean;
+  pausePressed: boolean;
   activeSource: 'none' | 'touch' | 'gamepad' | 'keyboard';
   gamepadName: string | null;
 }
@@ -27,6 +28,7 @@ export class InputManager {
   private lastSource: InputState['activeSource'] = 'none';
   private gamepadName: string | null = null;
   private prevConfirmHeld = false;
+  private prevPauseHeld = false;
 
   constructor(private readonly target: HTMLElement) {
     window.addEventListener('keydown', this.onKeyDown);
@@ -145,6 +147,7 @@ export class InputManager {
     let moveY = 0;
     let fire = false;
     let confirmHeld = false;
+    let pauseHeld = false;
 
     // 1. Keyboard
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) moveX -= 1;
@@ -154,6 +157,9 @@ export class InputManager {
     if (this.keys.has('Space') || this.keys.has('KeyZ') || this.keys.has('Enter')) {
       fire = true;
       confirmHeld = true;
+    }
+    if (this.keys.has('Escape') || this.keys.has('KeyP')) {
+      pauseHeld = true;
     }
 
     // 2. Touch fire (single-finger tap or multi-touch tap/hold)
@@ -176,13 +182,16 @@ export class InputManager {
           pad.buttons[2]?.pressed ||
           pad.buttons[7]?.pressed,
       );
-      const padStart = Boolean(pad.buttons[0]?.pressed || pad.buttons[9]?.pressed);
+      const padStart = Boolean(pad.buttons[9]?.pressed);
 
-      if (padStart) {
+      if (pad.buttons[0]?.pressed || padStart) {
         confirmHeld = true;
       }
+      if (padStart) {
+        pauseHeld = true;
+      }
 
-      if (gx !== 0 || gy !== 0 || dpadX !== 0 || dpadY !== 0 || padFire) {
+      if (gx !== 0 || gy !== 0 || dpadX !== 0 || dpadY !== 0 || padFire || padStart) {
         this.lastSource = 'gamepad';
         moveX = dpadX !== 0 ? dpadX : gx;
         moveY = dpadY !== 0 ? dpadY : gy;
@@ -194,6 +203,9 @@ export class InputManager {
 
     const confirmPressed = confirmHeld && !this.prevConfirmHeld;
     this.prevConfirmHeld = confirmHeld;
+
+    const pausePressed = pauseHeld && !this.prevPauseHeld;
+    this.prevPauseHeld = pauseHeld;
 
     const len = Math.hypot(moveX, moveY);
     if (len > 1) {
@@ -211,6 +223,7 @@ export class InputManager {
       },
       fire,
       confirmPressed,
+      pausePressed,
       activeSource: this.lastSource,
       gamepadName: this.gamepadName,
     };

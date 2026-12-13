@@ -110,6 +110,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.pause-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(28, 12, 86, 0.72);
+  color: #ffffff;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.pause-btn:active {
+  transform: scale(0.92);
+}
+
+.pause-backdrop {
+  background: rgba(9, 3, 34, 0.48);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
 .lang-toggle {
   pointer-events: auto;
   display: inline-flex;

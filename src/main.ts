@@ -24,6 +24,7 @@ const heartsEl = document.getElementById('hearts')!;
 const hudScore = document.getElementById('hud-score')!;
 const scoreLabel = document.getElementById('score-label')!;
 const scoreValue = document.getElementById('score-value')!;
+const pauseBtn = document.getElementById('pause-btn') as HTMLButtonElement;
 const langToggle = document.getElementById('lang-toggle') as HTMLButtonElement;
 const titleOverlay = document.getElementById('title-overlay')!;
 const startBtn = document.getElementById('start-btn') as HTMLButtonElement;
@@ -31,6 +32,11 @@ const startBtnJa = document.getElementById('start-btn-ja')!;
 const startBtnEn = document.getElementById('start-btn-en')!;
 const controlsHint = document.getElementById('controls-hint')!;
 const titleBest = document.getElementById('title-best')!;
+const pauseOverlay = document.getElementById('pause-overlay')!;
+const pauseTitle = document.getElementById('pause-title')!;
+const resumeBtn = document.getElementById('resume-btn') as HTMLButtonElement;
+const pauseRestartBtn = document.getElementById('pause-restart-btn') as HTMLButtonElement;
+const pauseTitleBtn = document.getElementById('pause-title-btn') as HTMLButtonElement;
 const gameoverOverlay = document.getElementById('gameover-overlay')!;
 const gameoverTitle = document.getElementById('gameover-title')!;
 const newBestBadge = document.getElementById('new-best-badge')!;
@@ -42,7 +48,7 @@ const replayBtn = document.getElementById('replay-btn') as HTMLButtonElement;
 const titleBtn = document.getElementById('title-btn') as HTMLButtonElement;
 const gamepadToast = document.getElementById('gamepad-toast')!;
 
-type GameMode = 'title' | 'playing' | 'dying' | 'gameover';
+type GameMode = 'title' | 'playing' | 'paused' | 'dying' | 'gameover';
 
 interface Star {
   x: number;
@@ -221,7 +227,12 @@ function applyLanguage(): void {
   document.title = lang === 'ja' ? `${strings.title} | Rock Blast` : 'Rock Blast';
 
   scoreLabel.textContent = strings.score;
+  pauseBtn.setAttribute('aria-label', strings.pause);
   controlsHint.textContent = strings.controlsHint;
+  pauseTitle.textContent = strings.paused;
+  resumeBtn.textContent = strings.resume;
+  pauseRestartBtn.textContent = strings.restart;
+  pauseTitleBtn.textContent = strings.toTitle;
   gameoverTitle.textContent = strings.gameOver;
   newBestBadge.textContent = strings.newBest;
   goScoreLabel.textContent = strings.score;
@@ -245,10 +256,12 @@ function applyLanguage(): void {
 }
 
 function syncModeUI(): void {
-  const inGame = mode === 'playing' || mode === 'dying';
+  const inGame = mode === 'playing' || mode === 'paused' || mode === 'dying';
   hudLeft.classList.toggle('hidden', !inGame);
   hudScore.classList.toggle('hidden', !inGame);
+  pauseBtn.classList.toggle('hidden', mode !== 'playing');
   titleOverlay.classList.toggle('hidden', mode !== 'title');
+  pauseOverlay.classList.toggle('hidden', mode !== 'paused');
   gameoverOverlay.classList.toggle('hidden', mode !== 'gameover');
 
   if (mode === 'gameover') {
@@ -257,6 +270,20 @@ function syncModeUI(): void {
     newBestBadge.classList.toggle('hidden', !isNewBest);
   }
   applyLanguage();
+}
+
+function pauseGame(): void {
+  if (mode !== 'playing') return;
+  input.resetTouch();
+  mode = 'paused';
+  syncModeUI();
+}
+
+function resumeGame(): void {
+  if (mode !== 'paused') return;
+  input.resetTouch();
+  mode = 'playing';
+  syncModeUI();
 }
 
 function startGame(): void {
@@ -311,6 +338,26 @@ langToggle.addEventListener('click', (e) => {
   applyLanguage();
 });
 
+pauseBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  pauseGame();
+});
+
+resumeBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  resumeGame();
+});
+
+pauseRestartBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  startGame();
+});
+
+pauseTitleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  showTitle();
+});
+
 startBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   startGame();
@@ -324,6 +371,12 @@ replayBtn.addEventListener('click', (e) => {
 titleBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   showTitle();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'playing') {
+    pauseGame();
+  }
 });
 
 function resize(): void {
@@ -767,7 +820,7 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
 function drawThrusterFlame(shipSize: number, flameScale: number): void {
   if (flameScale <= 0) return;
   const tailY = shipSize * 0.44;
-  const flicker = (0.85 + Math.random() * 0.35) * flameScale;
+  const flicker = (mode === 'paused' ? 1.0 : 0.85 + Math.random() * 0.35) * flameScale;
   const flameH = shipSize * 0.44 * flicker;
   const flameW = shipSize * 0.3;
 
@@ -1057,7 +1110,6 @@ let lastTime = performance.now();
 function loop(now: number): void {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
-  elapsed += dt;
 
   const state = input.poll();
 
@@ -1068,6 +1120,16 @@ function loop(now: number): void {
     gamepadToast.classList.add('hidden');
   }
 
+  if (mode === 'paused') {
+    if (state.pausePressed || state.confirmPressed) {
+      resumeGame();
+    }
+    draw();
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  elapsed += dt;
   updateStars(dt);
 
   if (mode === 'title') {
@@ -1075,7 +1137,11 @@ function loop(now: number): void {
       startGame();
     }
   } else if (mode === 'playing') {
-    updatePlaying(dt, state);
+    if (state.pausePressed) {
+      pauseGame();
+    } else {
+      updatePlaying(dt, state);
+    }
   } else if (mode === 'dying') {
     dyingTimer -= dt;
     if (dyingTimer <= 0) {
