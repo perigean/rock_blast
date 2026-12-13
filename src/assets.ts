@@ -1,5 +1,7 @@
+import { SHIPS, type ShipId } from './ships';
+
 export interface GameAssets {
-  ship: HTMLImageElement;
+  ships: Record<ShipId, HTMLImageElement>;
   grayRocks: HTMLImageElement[];
   redRocks: HTMLImageElement[];
 }
@@ -16,11 +18,12 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 const ROCK_COUNT = 5;
 
 export async function loadGameAssets(): Promise<GameAssets> {
-  const [ship, grayRocks, redRocks] = await Promise.all([
-    loadImage('./art/ship.png'),
+  const [shipImages, grayRocks, redRocks] = await Promise.all([
+    Promise.all(SHIPS.map(async (s) => [s.id, await loadImage(s.sprite)] as const)),
     Promise.all(Array.from({ length: ROCK_COUNT }, (_, i) => loadImage(`./art/rock-${i}.png`))),
     Promise.all(Array.from({ length: ROCK_COUNT }, (_, i) => loadImage(`./art/rock-red-${i}.png`))),
   ]);
 
-  return { ship, grayRocks, redRocks };
+  const ships = Object.fromEntries(shipImages) as Record<ShipId, HTMLImageElement>;
+  return { ships, grayRocks, redRocks };
 }

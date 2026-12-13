@@ -3,6 +3,15 @@ import { registerSW } from 'virtual:pwa-register';
 import { loadGameAssets, type GameAssets } from './assets';
 import { loadSavedLang, saveLang, t, type Lang } from './i18n';
 import { InputManager } from './input';
+import {
+  isShipUnlocked,
+  loadSelectedShipId,
+  saveSelectedShipId,
+  SHIP_BY_ID,
+  SHIPS,
+  type ShipConfig,
+  type ShipId,
+} from './ships';
 
 const hadController = Boolean(navigator.serviceWorker?.controller);
 registerSW({ immediate: true });
@@ -21,22 +30,37 @@ const input = new InputManager(canvas);
 // DOM UI elements
 const hudLeft = document.getElementById('hud-left')!;
 const heartsEl = document.getElementById('hearts')!;
+const hangarBackBtn = document.getElementById('hangar-back-btn') as HTMLButtonElement;
 const hudScore = document.getElementById('hud-score')!;
 const scoreLabel = document.getElementById('score-label')!;
 const scoreValue = document.getElementById('score-value')!;
+const hangarBest = document.getElementById('hangar-best')!;
+const hangarBestLabel = document.getElementById('hangar-best-label')!;
+const hangarBestValue = document.getElementById('hangar-best-value')!;
 const pauseBtn = document.getElementById('pause-btn') as HTMLButtonElement;
 const langToggle = document.getElementById('lang-toggle') as HTMLButtonElement;
+const unlockToast = document.getElementById('unlock-toast')!;
+
 const titleOverlay = document.getElementById('title-overlay')!;
+const shipSelectBtn = document.getElementById('ship-select-btn') as HTMLButtonElement;
+const shipSelectJa = document.getElementById('ship-select-ja')!;
+const shipSelectEn = document.getElementById('ship-select-en')!;
 const startBtn = document.getElementById('start-btn') as HTMLButtonElement;
 const startBtnJa = document.getElementById('start-btn-ja')!;
 const startBtnEn = document.getElementById('start-btn-en')!;
 const controlsHint = document.getElementById('controls-hint')!;
 const titleBest = document.getElementById('title-best')!;
+
+const hangarOverlay = document.getElementById('hangar-overlay')!;
+const hangarRegular = document.getElementById('hangar-regular')!;
+const hangarMega = document.getElementById('hangar-mega')!;
+
 const pauseOverlay = document.getElementById('pause-overlay')!;
 const pauseTitle = document.getElementById('pause-title')!;
 const resumeBtn = document.getElementById('resume-btn') as HTMLButtonElement;
 const pauseRestartBtn = document.getElementById('pause-restart-btn') as HTMLButtonElement;
 const pauseTitleBtn = document.getElementById('pause-title-btn') as HTMLButtonElement;
+
 const gameoverOverlay = document.getElementById('gameover-overlay')!;
 const gameoverTitle = document.getElementById('gameover-title')!;
 const newBestBadge = document.getElementById('new-best-badge')!;
@@ -45,10 +69,11 @@ const goScoreValue = document.getElementById('go-score-value')!;
 const goBestLabel = document.getElementById('go-best-label')!;
 const goBestValue = document.getElementById('go-best-value')!;
 const replayBtn = document.getElementById('replay-btn') as HTMLButtonElement;
+const goShipsBtn = document.getElementById('go-ships-btn') as HTMLButtonElement;
 const titleBtn = document.getElementById('title-btn') as HTMLButtonElement;
 const gamepadToast = document.getElementById('gamepad-toast')!;
 
-type GameMode = 'title' | 'playing' | 'paused' | 'dying' | 'gameover';
+type GameMode = 'title' | 'hangar' | 'playing' | 'paused' | 'dying' | 'gameover';
 
 interface Star {
   x: number;
@@ -135,13 +160,18 @@ let elapsed = 0;
 
 let score = 0;
 let bestScore = loadBestScore();
+let selectedShipId: ShipId = loadSelectedShipId(bestScore);
 let isNewBest = false;
+let unlockedDuringRun = false;
+let unlockToastTimer = 0;
 let hearts = MAX_HEARTS;
 let spawnTimer = 0;
 let playElapsed = 0;
 let dyingTimer = 0;
 let shakeTime = 0;
 let shakeIntensity = 0;
+let streakCount = 0;
+let streakTimer = 0;
 
 const stars: Star[] = [];
 const lasers: Laser[] = [];
@@ -153,10 +183,10 @@ const scorePops: ScorePop[] = [];
 // Decorative rock positions inspired by her start page drawing
 const titleRocks: TitleRock[] = [
   { nx: 0.14, ny: 0.24, size: 108, variant: 0, phase: 0.0, angle: 0.05, spin: 0.12 },
-  { nx: 0.85, ny: 0.26, size: 96, variant: 1, phase: 1.4, angle: -0.1, spin: -0.1 },
+  { nx: 0.85, ny: 0.34, size: 92, variant: 1, phase: 1.4, angle: -0.1, spin: -0.1 },
   { nx: 0.12, ny: 0.56, size: 68, variant: 2, phase: 2.3, angle: 0.2, spin: 0.16 },
   { nx: 0.24, ny: 0.48, size: 62, variant: 3, phase: 3.1, angle: -0.15, spin: -0.14 },
-  { nx: 0.91, ny: 0.56, size: 92, variant: 1, phase: 4.2, angle: 0.08, spin: 0.09 },
+  { nx: 0.91, ny: 0.58, size: 90, variant: 1, phase: 4.2, angle: 0.08, spin: 0.09 },
   { nx: 0.16, ny: 0.84, size: 78, variant: 0, phase: 5.0, angle: -0.2, spin: -0.11 },
   { nx: 0.5, ny: 0.86, size: 120, variant: 4, phase: 1.9, angle: 0.03, spin: 0.08 },
   { nx: 0.74, ny: 0.8, size: 84, variant: 3, phase: 2.8, angle: -0.12, spin: -0.12 },
@@ -166,14 +196,18 @@ const titleRocks: TitleRock[] = [
 const ship = {
   x: width * 0.78,
   y: height * 0.5,
-  angle: Math.PI, // Start facing left like her gameplay concept art
-  speed: 380,
+  angle: Math.PI, // Always faces left like her gameplay concept art
+  speed: 390,
   cooldown: 0,
   moving: false,
   invincibleTimer: 0,
   muzzleFlash: 0,
   visible: true,
 };
+
+function currentShip(): ShipConfig {
+  return SHIP_BY_ID[selectedShipId];
+}
 
 function loadBestScore(): number {
   try {
@@ -193,12 +227,26 @@ function saveBestScore(value: number): void {
   }
 }
 
-function getShipDrawSize(): number {
+function getBaseShipSize(): number {
   return Math.max(46, Math.min(58, Math.min(width, height) * 0.08));
 }
 
-function getShipHitRadius(): number {
-  return getShipDrawSize() * 0.34;
+function getShipDrawHeight(cfg: ShipConfig = currentShip()): number {
+  return getBaseShipSize() * cfg.sizeScale;
+}
+
+function getShipHitRadius(cfg: ShipConfig = currentShip()): number {
+  return getBaseShipSize() * cfg.hitRadiusScale;
+}
+
+function getShipName(cfg: ShipConfig): string {
+  return lang === 'ja' ? cfg.nameJa : cfg.nameEn;
+}
+
+function showUnlockToast(cfg: ShipConfig): void {
+  unlockToast.textContent = t(lang).unlockedToast(getShipName(cfg));
+  unlockToast.classList.remove('hidden');
+  unlockToastTimer = 3.4;
 }
 
 function renderHearts(): void {
@@ -221,12 +269,121 @@ function renderHearts(): void {
   }
 }
 
+function createShipCard(cfg: ShipConfig): HTMLElement {
+  const strings = t(lang);
+  const unlocked = isShipUnlocked(cfg, bestScore);
+  const isSelected = selectedShipId === cfg.id;
+
+  const card = document.createElement('div');
+  card.className = [
+    'ship-card',
+    cfg.isMega ? 'mega-card' : '',
+    unlocked ? 'unlocked' : 'locked',
+    isSelected ? 'selected' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const artWrap = document.createElement('div');
+  artWrap.className = 'ship-art-wrap';
+
+  const img = document.createElement('img');
+  img.className = 'ship-art';
+  img.src = cfg.sprite;
+  img.alt = getShipName(cfg);
+  img.draggable = false;
+  artWrap.appendChild(img);
+
+  if (!unlocked) {
+    const lock = document.createElement('img');
+    lock.className = 'padlock-overlay';
+    lock.src = './art/padlock.png';
+    lock.alt = 'Locked';
+    lock.draggable = false;
+    artWrap.appendChild(lock);
+  }
+
+  card.appendChild(artWrap);
+
+  const meta = document.createElement('div');
+  meta.className = 'ship-meta';
+  const laserBadge = document.createElement('span');
+  laserBadge.className = 'laser-badge';
+  laserBadge.textContent = strings.lasers(cfg.laserCount);
+  meta.appendChild(laserBadge);
+
+  if (cfg.fastFire) {
+    const fast = document.createElement('span');
+    fast.className = 'fast-badge';
+    fast.textContent = strings.fastTag;
+    meta.appendChild(fast);
+  }
+  card.appendChild(meta);
+
+  const action = document.createElement('div');
+  action.className = 'choose-action';
+
+  if (!unlocked) {
+    const lockPill = document.createElement('span');
+    lockPill.className = 'lock-pill';
+    lockPill.textContent = `🔒 ${strings.unlockAt(cfg.unlockScore)}`;
+    action.appendChild(lockPill);
+  } else if (isSelected) {
+    const selectedPill = document.createElement('span');
+    selectedPill.className = 'selected-pill';
+    selectedPill.textContent = `✓ ${strings.selected}`;
+    action.appendChild(selectedPill);
+  } else if (lang === 'ja') {
+    const chooseImg = document.createElement('img');
+    chooseImg.className = 'choose-img-ja';
+    chooseImg.src = './art/choose-ja.png';
+    chooseImg.alt = strings.select;
+    chooseImg.draggable = false;
+    action.appendChild(chooseImg);
+  } else {
+    const chooseEn = document.createElement('span');
+    chooseEn.className = 'choose-btn-en';
+    chooseEn.textContent = strings.select;
+    action.appendChild(chooseEn);
+  }
+
+  card.appendChild(action);
+
+  if (unlocked) {
+    card.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectedShipId = cfg.id;
+      saveSelectedShipId(cfg.id);
+      renderHangar();
+    });
+  }
+
+  return card;
+}
+
+function renderHangar(): void {
+  hangarRegular.innerHTML = '';
+  hangarMega.innerHTML = '';
+  hangarBestValue.textContent = bestScore.toLocaleString();
+
+  for (const cfg of SHIPS) {
+    const card = createShipCard(cfg);
+    if (cfg.isMega) {
+      hangarMega.appendChild(card);
+    } else {
+      hangarRegular.appendChild(card);
+    }
+  }
+}
+
 function applyLanguage(): void {
   const strings = t(lang);
   document.documentElement.lang = lang;
   document.title = lang === 'ja' ? `${strings.title} | Rock Blast` : 'Rock Blast';
 
   scoreLabel.textContent = strings.score;
+  hangarBestLabel.textContent = strings.best;
+  hangarBackBtn.textContent = `← ${strings.back}`;
   pauseBtn.setAttribute('aria-label', strings.pause);
   controlsHint.textContent = strings.controlsHint;
   pauseTitle.textContent = strings.paused;
@@ -238,20 +395,28 @@ function applyLanguage(): void {
   goScoreLabel.textContent = strings.score;
   goBestLabel.textContent = strings.best;
   replayBtn.textContent = strings.playAgain;
+  goShipsBtn.textContent = unlockedDuringRun ? `✨ ${strings.chooseShipBtn}` : strings.chooseShipBtn;
   titleBtn.textContent = strings.toTitle;
+  shipSelectEn.textContent = strings.chooseShipBtn;
 
   startBtnJa.classList.toggle('hidden', lang !== 'ja');
   startBtnEn.classList.toggle('hidden', lang !== 'en');
+  shipSelectJa.classList.toggle('hidden', lang !== 'ja');
+  shipSelectEn.classList.toggle('hidden', lang !== 'en');
 
   langToggle.querySelectorAll('span[data-lang]').forEach((el) => {
     el.classList.toggle('active', el.getAttribute('data-lang') === lang);
   });
 
   if (bestScore > 0) {
-    titleBest.textContent = `${strings.best}: ${bestScore}`;
+    titleBest.textContent = `${strings.best}: ${bestScore.toLocaleString()}`;
     titleBest.classList.remove('hidden');
   } else {
     titleBest.classList.add('hidden');
+  }
+
+  if (mode === 'hangar') {
+    renderHangar();
   }
 }
 
@@ -260,16 +425,30 @@ function syncModeUI(): void {
   hudLeft.classList.toggle('hidden', !inGame);
   hudScore.classList.toggle('hidden', !inGame);
   pauseBtn.classList.toggle('hidden', mode !== 'playing');
+  hangarBackBtn.classList.toggle('hidden', mode !== 'hangar');
+  hangarBest.classList.toggle('hidden', mode !== 'hangar');
   titleOverlay.classList.toggle('hidden', mode !== 'title');
+  hangarOverlay.classList.toggle('hidden', mode !== 'hangar');
   pauseOverlay.classList.toggle('hidden', mode !== 'paused');
   gameoverOverlay.classList.toggle('hidden', mode !== 'gameover');
 
+  if (mode === 'hangar') {
+    renderHangar();
+  }
+
   if (mode === 'gameover') {
-    goScoreValue.textContent = String(score);
-    goBestValue.textContent = String(bestScore);
+    goScoreValue.textContent = score.toLocaleString();
+    goBestValue.textContent = bestScore.toLocaleString();
     newBestBadge.classList.toggle('hidden', !isNewBest);
+    goShipsBtn.classList.toggle('highlight-unlock', unlockedDuringRun);
   }
   applyLanguage();
+}
+
+function openHangar(): void {
+  input.resetTouch();
+  mode = 'hangar';
+  syncModeUI();
 }
 
 function pauseGame(): void {
@@ -291,10 +470,13 @@ function startGame(): void {
   mode = 'playing';
   score = 0;
   isNewBest = false;
+  unlockedDuringRun = false;
   hearts = MAX_HEARTS;
   playElapsed = 0;
   spawnTimer = 0.25;
   shakeTime = 0;
+  streakCount = 0;
+  streakTimer = 0;
   lasers.length = 0;
   rocks.length = 0;
   particles.length = 0;
@@ -336,6 +518,21 @@ langToggle.addEventListener('click', (e) => {
   lang = lang === 'ja' ? 'en' : 'ja';
   saveLang(lang);
   applyLanguage();
+});
+
+shipSelectBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openHangar();
+});
+
+goShipsBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openHangar();
+});
+
+hangarBackBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  showTitle();
 });
 
 pauseBtn.addEventListener('click', (e) => {
@@ -398,8 +595,18 @@ function initStars(): void {
     stars.push({
       x: Math.random() * width,
       y: Math.random() * height,
-      r: layer === 2 ? 1.8 + Math.random() * 1.4 : layer === 1 ? 1.3 + Math.random() * 1.0 : 0.9 + Math.random() * 0.7,
-      speed: layer === 2 ? 75 + Math.random() * 45 : layer === 1 ? 40 + Math.random() * 28 : 18 + Math.random() * 16,
+      r:
+        layer === 2
+          ? 1.8 + Math.random() * 1.4
+          : layer === 1
+            ? 1.3 + Math.random() * 1.0
+            : 0.9 + Math.random() * 0.7,
+      speed:
+        layer === 2
+          ? 75 + Math.random() * 45
+          : layer === 1
+            ? 40 + Math.random() * 28
+            : 18 + Math.random() * 16,
       alpha: layer === 2 ? 0.65 + Math.random() * 0.3 : 0.3 + Math.random() * 0.4,
       warm: i % 3 === 0, // Subtle warm-dot stars inspired by IMG_3143
       twinklePhase: Math.random() * Math.PI * 2,
@@ -414,8 +621,8 @@ function triggerShake(duration: number, intensity: number): void {
 
 function spawnRock(initialLeftWave = false): void {
   const radius = 26 + Math.random() * 20; // 52..92px visual rocks
-  const speedScale = 1 + Math.min(0.65, playElapsed / 140);
-  const baseSpeed = (68 + Math.random() * 68) * speedScale;
+  const speedScale = 1 + Math.min(0.75, playElapsed / 130);
+  const baseSpeed = (72 + Math.random() * 70) * speedScale;
   const margin = radius + 24;
 
   const x = initialLeftWave
@@ -480,7 +687,7 @@ function spawnHitSparks(x: number, y: number): void {
   }
 }
 
-function spawnRockExplosion(x: number, y: number, rockRadius: number, awardScore: boolean): void {
+function spawnRockExplosion(x: number, y: number, rockRadius: number, points = 0): void {
   shockwaves.push({
     x,
     y,
@@ -570,11 +777,11 @@ function spawnRockExplosion(x: number, y: number, rockRadius: number, awardScore
 
   triggerShake(0.14, 4.5);
 
-  if (awardScore) {
+  if (points > 0) {
     scorePops.push({
       x,
       y: y - 8,
-      text: '+10',
+      text: `+${points}`,
       life: 0.7,
       maxLife: 0.7,
     });
@@ -665,6 +872,52 @@ function updateEffects(dt: number): void {
   if (shakeTime > 0) {
     shakeTime = Math.max(0, shakeTime - dt);
   }
+
+  if (unlockToastTimer > 0) {
+    unlockToastTimer -= dt;
+    if (unlockToastTimer <= 0) {
+      unlockToast.classList.add('hidden');
+    }
+  }
+}
+
+function addScore(points: number): void {
+  const prevBest = bestScore;
+  score += points;
+  scoreValue.textContent = score.toLocaleString();
+
+  if (score > bestScore) {
+    bestScore = score;
+    isNewBest = true;
+    saveBestScore(bestScore);
+
+    // Check if any ship was just unlocked by crossing its threshold!
+    for (const cfg of SHIPS) {
+      if (cfg.unlockScore > 0 && prevBest < cfg.unlockScore && bestScore >= cfg.unlockScore) {
+        unlockedDuringRun = true;
+        showUnlockToast(cfg);
+      }
+    }
+  }
+}
+
+function fireCurrentShip(cfg: ShipConfig, drawH: number): void {
+  const tilt = ship.angle - Math.PI;
+  for (const cannon of cfg.cannons) {
+    const lx = cannon.x * drawH;
+    const ly = cannon.y * drawH;
+    const rx = lx * Math.cos(tilt) - ly * Math.sin(tilt);
+    const ry = lx * Math.sin(tilt) + ly * Math.cos(tilt);
+    const fireAngle = cannon.angle;
+
+    lasers.push({
+      x: ship.x + rx,
+      y: ship.y + ry,
+      vx: Math.cos(fireAngle) * cfg.laserSpeed,
+      vy: Math.sin(fireAngle) * cfg.laserSpeed,
+      life: 1.8,
+    });
+  }
 }
 
 function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): void {
@@ -673,6 +926,14 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
   ship.invincibleTimer = Math.max(0, ship.invincibleTimer - dt);
   ship.muzzleFlash = Math.max(0, ship.muzzleFlash - dt);
 
+  if (streakTimer > 0) {
+    streakTimer -= dt;
+    if (streakTimer <= 0) {
+      streakCount = 0;
+    }
+  }
+
+  const cfg = currentShip();
   let verticalVel = 0;
 
   // Move ship freely anywhere in the field (drag-to-move or gamepad/keyboard)
@@ -697,36 +958,34 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
   }
 
   // Always face left, with a subtle banking tilt when climbing or diving
-  const targetTilt = Math.max(-0.1, Math.min(0.1, -verticalVel / 1800));
+  const maxTilt = cfg.isMega ? 0.05 : 0.1;
+  const targetTilt = Math.max(-maxTilt, Math.min(maxTilt, -verticalVel / 1800));
   const targetAngle = Math.PI + targetTilt;
   ship.angle += (targetAngle - ship.angle) * Math.min(1, 14 * dt);
 
-  const shipSize = getShipDrawSize();
-  const pad = shipSize * 0.48;
-  ship.x = Math.min(Math.max(ship.x, pad), width - pad);
-  ship.y = Math.min(Math.max(ship.y, pad), height - pad);
+  const shipDrawH = getShipDrawHeight(cfg);
+  const padX = Math.min(48, shipDrawH * 0.42);
+  const padY = Math.min(72, shipDrawH * 0.46);
+  ship.x = Math.min(Math.max(ship.x, padX), width - padX);
+  ship.y = Math.min(Math.max(ship.y, padY), height - padY);
 
-  // Shoot yellow laser bolts straight to the left
+  // Shoot yellow laser bolts using the selected ship's cannon array & fire rate
   ship.cooldown = Math.max(0, ship.cooldown - dt);
   if (state.fire && ship.cooldown <= 0) {
-    const noseDist = shipSize * 0.54;
-    lasers.push({
-      x: ship.x - noseDist,
-      y: ship.y,
-      vx: -780,
-      vy: 0,
-      life: 1.8,
-    });
-    ship.cooldown = 0.15;
+    fireCurrentShip(cfg, shipDrawH);
+    ship.cooldown = cfg.cooldown;
     ship.muzzleFlash = 0.07;
   }
 
-  // Spawn rocks gently over time
-  const targetRockCount = Math.min(11, 5 + Math.floor(score / 70));
+  // Scale rock waves smoothly with score + ship power so multi-laser ships have fun swarms to blast
+  const firepowerBoost = Math.min(5, Math.floor((cfg.laserCount - 1) / 2));
+  const targetRockCount = Math.min(18, 5 + firepowerBoost + Math.floor(score / 1800));
   spawnTimer -= dt;
   if (spawnTimer <= 0 && rocks.length < targetRockCount) {
     spawnRock(false);
-    spawnTimer = Math.max(0.55, 1.35 - playElapsed * 0.006);
+    const minInterval = cfg.laserCount >= 5 ? 0.24 : 0.38;
+    const baseInterval = cfg.laserCount >= 4 ? 0.9 : 1.2;
+    spawnTimer = Math.max(minInterval, baseInterval - playElapsed * 0.006 - score * 0.000025);
   }
 
   // Update lasers
@@ -741,7 +1000,7 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
   }
 
   // Update rocks + collisions
-  const shipHitR = getShipHitRadius();
+  const shipHitR = getShipHitRadius(cfg);
   for (let i = rocks.length - 1; i >= 0; i--) {
     const rk = rocks[i];
     rk.x += rk.vx * dt;
@@ -778,15 +1037,12 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
           spawnHitSparks(l.x, l.y);
         } else {
           // Second hit: Red rock explodes with particles!
-          spawnRockExplosion(rk.x, rk.y, rk.radius, true);
+          streakCount = Math.min(5, streakCount + 1);
+          streakTimer = 2.2;
+          const pts = 100 + (streakCount - 1) * 25;
+          spawnRockExplosion(rk.x, rk.y, rk.radius, pts);
           rocks.splice(i, 1);
-          score += 10;
-          scoreValue.textContent = String(score);
-          if (score > bestScore) {
-            bestScore = score;
-            isNewBest = true;
-            saveBestScore(bestScore);
-          }
+          addScore(pts);
           destroyed = true;
         }
         break;
@@ -798,8 +1054,9 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
     if (ship.invincibleTimer <= 0) {
       if (Math.hypot(ship.x - rk.x, ship.y - rk.y) <= shipHitR + rk.radius * 0.78) {
         hearts = Math.max(0, hearts - 1);
+        streakCount = 0;
         renderHearts();
-        spawnRockExplosion(rk.x, rk.y, rk.radius, false);
+        spawnRockExplosion(rk.x, rk.y, rk.radius, 0);
         rocks.splice(i, 1);
 
         if (hearts <= 0) {
@@ -817,43 +1074,44 @@ function updatePlaying(dt: number, state: ReturnType<InputManager['poll']>): voi
   }
 }
 
-function drawThrusterFlame(shipSize: number, flameScale: number): void {
-  if (flameScale <= 0) return;
-  const tailY = shipSize * 0.44;
-  const flicker = (mode === 'paused' ? 1.0 : 0.85 + Math.random() * 0.35) * flameScale;
-  const flameH = shipSize * 0.44 * flicker;
-  const flameW = shipSize * 0.3;
+function drawFlameCone(originX: number, originY: number, length: number, halfWidth: number, angleRad: number): void {
+  ctx.save();
+  ctx.translate(originX, originY);
+  ctx.rotate(angleRad);
 
   // Outer jagged red flame (inspired by her icon & gameplay art!)
   ctx.fillStyle = '#f42c3c';
   ctx.beginPath();
-  ctx.moveTo(-flameW * 0.75, tailY);
-  ctx.lineTo(-flameW * 0.55, tailY + flameH * 0.92);
-  ctx.lineTo(-flameW * 0.2, tailY + flameH * 0.58);
-  ctx.lineTo(0, tailY + flameH * 1.12);
-  ctx.lineTo(flameW * 0.22, tailY + flameH * 0.58);
-  ctx.lineTo(flameW * 0.58, tailY + flameH * 0.95);
-  ctx.lineTo(flameW * 0.75, tailY);
+  ctx.moveTo(-halfWidth * 0.75, 0);
+  ctx.lineTo(-halfWidth * 0.55, length * 0.92);
+  ctx.lineTo(-halfWidth * 0.2, length * 0.58);
+  ctx.lineTo(0, length * 1.12);
+  ctx.lineTo(halfWidth * 0.22, length * 0.58);
+  ctx.lineTo(halfWidth * 0.58, length * 0.95);
+  ctx.lineTo(halfWidth * 0.75, 0);
   ctx.closePath();
   ctx.fill();
 
   // Inner bright yellow flame core
   ctx.fillStyle = '#ffe135';
   ctx.beginPath();
-  ctx.moveTo(-flameW * 0.45, tailY);
-  ctx.lineTo(-flameW * 0.25, tailY + flameH * 0.6);
-  ctx.lineTo(0, tailY + flameH * 0.72);
-  ctx.lineTo(flameW * 0.25, tailY + flameH * 0.58);
-  ctx.lineTo(flameW * 0.45, tailY);
+  ctx.moveTo(-halfWidth * 0.45, 0);
+  ctx.lineTo(-halfWidth * 0.25, length * 0.6);
+  ctx.lineTo(0, length * 0.72);
+  ctx.lineTo(halfWidth * 0.25, length * 0.58);
+  ctx.lineTo(halfWidth * 0.45, 0);
   ctx.closePath();
   ctx.fill();
+
+  ctx.restore();
 }
 
 function drawShipAt(
+  cfg: ShipConfig,
   x: number,
   y: number,
-  angle: number,
-  size: number,
+  facingAngle: number,
+  drawH: number,
   flameScale: number,
   invincible = false,
 ): void {
@@ -861,12 +1119,11 @@ function drawShipAt(
   ctx.translate(x, y);
 
   if (invincible) {
-    // Protective shimmer ring while briefly invincible
     const pulse = 0.45 + 0.35 * Math.sin(elapsed * 22);
     ctx.strokeStyle = `rgba(103, 232, 249, ${pulse})`;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.62, 0, Math.PI * 2);
+    ctx.arc(0, 0, Math.min(drawH * 0.6, 54), 0, Math.PI * 2);
     ctx.stroke();
 
     if (Math.floor(elapsed * 16) % 2 === 0) {
@@ -874,25 +1131,41 @@ function drawShipAt(
     }
   }
 
-  ctx.rotate(angle + Math.PI / 2);
-  drawThrusterFlame(size, flameScale);
+  const img = assets?.ships[cfg.id] ?? null;
+  const aspect = img ? img.width / img.height : 1;
+  const drawW = drawH * aspect;
+  const flicker = (mode === 'paused' ? 1.0 : 0.85 + Math.random() * 0.35) * flameScale;
 
-  if (assets) {
-    const aspect = assets.ship.width / assets.ship.height;
-    const drawH = size;
-    const drawW = size * aspect;
-    ctx.drawImage(assets.ship, -drawW / 2, -drawH / 2, drawW, drawH);
+  if (cfg.drawnFacing === 'left') {
+    // Sprite already points left; rotate only by delta from Math.PI
+    ctx.rotate(facingAngle - Math.PI);
+    if (flameScale > 0) {
+      if (cfg.isMega) {
+        // Triple fiery rocket thrusters along the right back of the Big Blue cruiser!
+        const backX = drawW * 0.42;
+        const len = drawW * 0.62 * flicker;
+        const hw = drawW * 0.22;
+        drawFlameCone(backX, -drawH * 0.26, len, hw, -Math.PI / 2);
+        drawFlameCone(backX, 0, len * 1.15, hw * 1.15, -Math.PI / 2);
+        drawFlameCone(backX, drawH * 0.26, len, hw, -Math.PI / 2);
+      } else {
+        drawFlameCone(drawW * 0.36, 0, drawW * 0.55 * flicker, drawW * 0.28, -Math.PI / 2);
+      }
+    }
+  } else {
+    // Sprite points up; rotate so nose points along facingAngle
+    ctx.rotate(facingAngle + Math.PI / 2);
+    if (flameScale > 0) {
+      drawFlameCone(0, drawH * 0.42, drawH * 0.44 * flicker, drawH * 0.3, 0);
+    }
+  }
+
+  if (img) {
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
   } else {
     ctx.fillStyle = '#1e90ff';
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  if (ship.muzzleFlash > 0 && mode === 'playing') {
-    ctx.fillStyle = '#fff9c4';
-    ctx.beginPath();
-    ctx.arc(0, -size * 0.56, 6, 0, Math.PI * 2);
+    ctx.arc(0, 0, drawH * 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -942,7 +1215,7 @@ function draw(): void {
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
-  if (shakeTime > 0) {
+  if (shakeTime > 0 && mode !== 'paused') {
     const mag = shakeIntensity * (shakeTime / 0.25);
     ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
   }
@@ -974,33 +1247,37 @@ function draw(): void {
       );
     }
 
-    // Hovering hand-drawn ship above her Start button (matching IMG_3145 layout)
+    // Hovering currently selected ship above her Start button
+    const cfg = currentShip();
     const titleShipSize = Math.max(82, Math.min(138, minSide * 0.2));
     const shipY = height * 0.5 - Math.min(165, height * 0.22) + Math.sin(elapsed * 2.4) * 7;
-    drawShipAt(width * 0.5, shipY, -Math.PI / 2, titleShipSize, 1, false);
+    const titleFacing = cfg.drawnFacing === 'left' ? Math.PI : -Math.PI / 2;
+    drawShipAt(cfg, width * 0.5, shipY, titleFacing, titleShipSize, 1, false);
+  } else if (mode === 'hangar') {
+    // Clean starfield background behind the ship selection hangar
   } else {
     // Lasers (bright glowing yellow with crisp white core)
     ctx.lineCap = 'round';
     for (const l of lasers) {
-      const tx = l.x - l.vx * 0.028;
-      const ty = l.y - l.vy * 0.028;
+      const tx = l.x - l.vx * 0.026;
+      const ty = l.y - l.vy * 0.026;
 
-      ctx.strokeStyle = 'rgba(255, 223, 94, 0.45)';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = 'rgba(255, 223, 94, 0.42)';
+      ctx.lineWidth = 9;
       ctx.beginPath();
       ctx.moveTo(l.x, l.y);
       ctx.lineTo(tx, ty);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffdf5e';
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(l.x, l.y);
       ctx.lineTo(tx, ty);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(l.x, l.y);
       ctx.lineTo(tx, ty);
@@ -1023,11 +1300,13 @@ function draw(): void {
 
     // Ship (always flying left with rocket flame lit!)
     if (ship.visible) {
+      const cfg = currentShip();
       drawShipAt(
+        cfg,
         ship.x,
         ship.y,
         ship.angle,
-        getShipDrawSize(),
+        getShipDrawHeight(cfg),
         ship.moving ? 1.15 : 0.85,
         ship.invincibleTimer > 0,
       );
@@ -1078,7 +1357,7 @@ function draw(): void {
       ctx.restore();
     }
 
-    // Floating +10 pops
+    // Floating score pops
     ctx.textAlign = 'center';
     ctx.font = '800 20px -apple-system, BlinkMacSystemFont, sans-serif';
     for (const pop of scorePops) {
@@ -1135,6 +1414,10 @@ function loop(now: number): void {
   if (mode === 'title') {
     if (state.confirmPressed) {
       startGame();
+    }
+  } else if (mode === 'hangar') {
+    if (state.pausePressed) {
+      showTitle();
     }
   } else if (mode === 'playing') {
     if (state.pausePressed) {

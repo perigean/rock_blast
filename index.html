@@ -26,10 +26,15 @@
         <div id="hud-left" class="hud-group hidden">
           <div id="hearts" class="hearts" aria-label="Lives"></div>
         </div>
+        <button id="hangar-back-btn" class="back-btn hidden" type="button">← もどる</button>
         <div class="top-right">
           <div id="hud-score" class="score-pill hidden">
             <span id="score-label" class="score-label">スコア</span>
             <span id="score-value" class="score-value">0</span>
+          </div>
+          <div id="hangar-best" class="score-pill hidden">
+            <span id="hangar-best-label" class="score-label">ベスト</span>
+            <span id="hangar-best-value" class="score-value">0</span>
           </div>
           <button id="pause-btn" class="pause-btn hidden" type="button" aria-label="ポーズ">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -45,7 +50,19 @@
         </div>
       </div>
 
+      <div id="unlock-toast" class="unlock-toast hidden"></div>
+
       <div id="title-overlay" class="center-overlay">
+        <button id="ship-select-btn" class="ship-select-btn" type="button">
+          <img
+            id="ship-select-ja"
+            src="./art/select-ship-ja.png"
+            alt="のりものをえらぶ"
+            draggable="false"
+          />
+          <span id="ship-select-en" class="ship-select-en hidden">CHOOSE SHIP</span>
+        </button>
+
         <div class="title-spacer"></div>
         <button id="start-btn" class="start-btn" type="button">
           <img id="start-btn-ja" src="./art/start-ja.png" alt="スタート" draggable="false" />
@@ -53,6 +70,13 @@
         </button>
         <p id="controls-hint" class="controls-hint"></p>
         <p id="title-best" class="title-best hidden"></p>
+      </div>
+
+      <div id="hangar-overlay" class="hangar-overlay hidden">
+        <div class="hangar-layout">
+          <div id="hangar-regular" class="hangar-regular"></div>
+          <div id="hangar-mega" class="hangar-mega"></div>
+        </div>
       </div>
 
       <div id="pause-overlay" class="center-overlay pause-backdrop hidden">
@@ -82,6 +106,7 @@
           </div>
           <div class="gameover-actions">
             <button id="replay-btn" class="primary-btn" type="button">もういちど</button>
+            <button id="go-ships-btn" class="secondary-btn" type="button">のりものをえらぶ</button>
             <button id="title-btn" class="secondary-btn" type="button">タイトルへ</button>
           </div>
         </div>

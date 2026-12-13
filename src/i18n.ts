@@ -3,6 +3,15 @@ export type Lang = 'ja' | 'en';
 export interface Translations {
   title: string;
   start: string;
+  chooseShipBtn: string;
+  hangarTitle: string;
+  select: string;
+  selected: string;
+  back: string;
+  unlockAt: (score: number) => string;
+  lasers: (count: number) => string;
+  fastTag: string;
+  unlockedToast: (shipName: string) => string;
   controlsHint: string;
   score: string;
   best: string;
@@ -21,6 +30,15 @@ const STRINGS: Record<Lang, Translations> = {
   ja: {
     title: 'ロックブラスト',
     start: 'スタート',
+    chooseShipBtn: 'のりものをえらぶ',
+    hangarTitle: 'のりものをえらぶ',
+    select: 'えらぶ',
+    selected: 'せんたくちゅう',
+    back: 'もどる',
+    unlockAt: (n) => `${n.toLocaleString()} てんでかいほう`,
+    lasers: (n) => `レーザー ×${n}`,
+    fastTag: 'はやい！',
+    unlockedToast: (name) => `✨ ${name} が かいほう！`,
     controlsHint: 'ドラッグしていどう ・ タップではっしゃ',
     score: 'スコア',
     best: 'ベスト',
@@ -37,6 +55,15 @@ const STRINGS: Record<Lang, Translations> = {
   en: {
     title: 'ROCK BLAST',
     start: 'START',
+    chooseShipBtn: 'CHOOSE SHIP',
+    hangarTitle: 'CHOOSE SHIP',
+    select: 'SELECT',
+    selected: 'SELECTED',
+    back: 'BACK',
+    unlockAt: (n) => `Score ${n.toLocaleString()}`,
+    lasers: (n) => `${n} ${n === 1 ? 'Laser' : 'Lasers'}`,
+    fastTag: 'Fast!',
+    unlockedToast: (name) => `✨ ${name} Unlocked!`,
     controlsHint: 'Drag to fly · Tap to blast',
     score: 'SCORE',
     best: 'BEST',
